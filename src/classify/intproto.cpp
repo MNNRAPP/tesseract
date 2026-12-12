@@ -43,6 +43,7 @@
 #include <cassert>
 #include <cmath> // for M_PI, std::floor
 #include <cstdio>
+#include <memory>
 
 namespace tesseract {
 
@@ -607,6 +608,9 @@ INT_TEMPLATES_STRUCT::INT_TEMPLATES_STRUCT() {
   for (int i = 0; i < MAX_NUM_CLASSES; i++) {
     ClassForClassId(this, i) = nullptr;
   }
+  for (auto &pruner : ClassPruners) {
+    pruner = nullptr;
+  }
 }
 
 INT_TEMPLATES_STRUCT::~INT_TEMPLATES_STRUCT() {
@@ -623,20 +627,18 @@ INT_TEMPLATES_STRUCT::~INT_TEMPLATES_STRUCT() {
  * File.  File must already be open and must be in the
  * correct binary format.
  * @param  fp open file to read templates from
- * @return Pointer to integer templates read from File.
+ * @return Pointer to integer templates read from File, or nullptr if the
+ *         data is truncated or holds a count beyond the fixed table sizes.
  * @note Globals: none
  */
 INT_TEMPLATES_STRUCT *Classify::ReadIntTemplates(TFile *fp) {
-  int j, w, x, y, z;
-  INT_TEMPLATES_STRUCT *Templates;
-  CLASS_PRUNER_STRUCT *Pruner;
-  INT_CLASS_STRUCT *Class;
+  int w, x, y, z;
 
   /* variables for conversion from older inttemp formats */
   int b, bit_number, last_cp_bit_number, new_b, new_i, new_w;
   CLASS_ID class_id, max_class_id;
   std::vector<CLASS_ID> ClassIdFor(MAX_NUM_CLASSES);
-  std::vector<CLASS_PRUNER_STRUCT *> TempClassPruner(MAX_NUM_CLASS_PRUNERS);
+  std::vector<std::unique_ptr<CLASS_PRUNER_STRUCT>> TempClassPruner(MAX_NUM_CLASS_PRUNERS);
   uint32_t SetBitsForMask =          // word with NUM_BITS_PER_CLASS
       (1 << NUM_BITS_PER_CLASS) - 1; // set starting at bit 0
   uint32_t Mask, NewMask, ClassBits;
@@ -644,25 +646,38 @@ INT_TEMPLATES_STRUCT *Classify::ReadIntTemplates(TFile *fp) {
   unsigned WerdsPerConfigVec = WERDS_PER_CONFIG_VEC;
 
   /* first read the high level template struct */
-  Templates = new INT_TEMPLATES_STRUCT;
+  auto Templates = std::make_unique<INT_TEMPLATES_STRUCT>();
   // Read Templates in parts for 64 bit compatibility.
   uint32_t unicharset_size;
   if (fp->FReadEndian(&unicharset_size, sizeof(unicharset_size), 1) != 1) {
     tprintf("Bad read of inttemp!\n");
+    return nullptr;
   }
   int32_t version_id = 0;
+  unsigned num_class_pruners = 0;
   if (fp->FReadEndian(&version_id, sizeof(version_id), 1) != 1 ||
-      fp->FReadEndian(&Templates->NumClassPruners, sizeof(Templates->NumClassPruners), 1) != 1) {
+      fp->FReadEndian(&num_class_pruners, sizeof(num_class_pruners), 1) != 1) {
     tprintf("Bad read of inttemp!\n");
+    return nullptr;
   }
+  unsigned num_classes = 0;
   if (version_id < 0) {
     // This file has a version id!
+    if (version_id == INT32_MIN) {
+      tprintf("Bad version of inttemp!\n");
+      return nullptr;
+    }
     version_id = -version_id;
-    if (fp->FReadEndian(&Templates->NumClasses, sizeof(Templates->NumClasses), 1) != 1) {
+    if (fp->FReadEndian(&num_classes, sizeof(num_classes), 1) != 1) {
       tprintf("Bad read of inttemp!\n");
+      return nullptr;
     }
   } else {
-    Templates->NumClasses = version_id;
+    num_classes = version_id;
+  }
+  if (num_classes > MAX_NUM_CLASSES || num_class_pruners > MAX_NUM_CLASS_PRUNERS) {
+    tprintf("Too many classes or class pruners in inttemp!\n");
+    return nullptr;
   }
 
   if (version_id < 3) {
@@ -672,26 +687,41 @@ INT_TEMPLATES_STRUCT *Classify::ReadIntTemplates(TFile *fp) {
 
   if (version_id < 2) {
     std::vector<int16_t> IndexFor(MAX_NUM_CLASSES);
+    // An extra class 0 is added after loading, so it needs one spare slot.
+    if (num_classes >= MAX_NUM_CLASSES || unicharset_size > MAX_NUM_CLASSES) {
+      tprintf("Too many unichars in inttemp!\n");
+      return nullptr;
+    }
     if (fp->FReadEndian(&IndexFor[0], sizeof(IndexFor[0]), unicharset_size) != unicharset_size) {
       tprintf("Bad read of inttemp!\n");
+      return nullptr;
     }
-    if (fp->FReadEndian(&ClassIdFor[0], sizeof(ClassIdFor[0]), Templates->NumClasses) !=
-        Templates->NumClasses) {
+    if (fp->FReadEndian(&ClassIdFor[0], sizeof(ClassIdFor[0]), num_classes) != num_classes) {
       tprintf("Bad read of inttemp!\n");
+      return nullptr;
+    }
+    for (unsigned i = 0; i < num_classes; i++) {
+      if (ClassIdFor[i] < 0 || ClassIdFor[i] >= MAX_NUM_CLASSES) {
+        tprintf("Bad class id in inttemp!\n");
+        return nullptr;
+      }
     }
   }
+  Templates->NumClasses = num_classes;
+  Templates->NumClassPruners = num_class_pruners;
 
   /* then read in the class pruners */
   const unsigned kNumBuckets = NUM_CP_BUCKETS * NUM_CP_BUCKETS * NUM_CP_BUCKETS * WERDS_PER_CP_VECTOR;
   for (unsigned i = 0; i < Templates->NumClassPruners; i++) {
-    Pruner = new CLASS_PRUNER_STRUCT;
-    if (fp->FReadEndian(Pruner, sizeof(Pruner->p[0][0][0][0]), kNumBuckets) != kNumBuckets) {
+    auto Pruner = std::make_unique<CLASS_PRUNER_STRUCT>();
+    if (fp->FReadEndian(Pruner.get(), sizeof(Pruner->p[0][0][0][0]), kNumBuckets) != kNumBuckets) {
       tprintf("Bad read of inttemp!\n");
+      return nullptr;
     }
     if (version_id < 2) {
-      TempClassPruner[i] = Pruner;
+      TempClassPruner[i] = std::move(Pruner);
     } else {
-      Templates->ClassPruners[i] = Pruner;
+      Templates->ClassPruners[i] = Pruner.release();
     }
   }
 
@@ -749,57 +779,66 @@ INT_TEMPLATES_STRUCT *Classify::ReadIntTemplates(TFile *fp) {
         }
       }
     }
-    for (unsigned i = 0; i < Templates->NumClassPruners; i++) {
-      delete TempClassPruner[i];
-    }
   }
 
   /* then read in each class */
   for (unsigned i = 0; i < Templates->NumClasses; i++) {
     /* first read in the high level struct for the class */
-    Class = new INT_CLASS_STRUCT;
+    auto Class = std::make_unique<INT_CLASS_STRUCT>();
+    uint8_t num_proto_sets = 0;
     if (fp->FReadEndian(&Class->NumProtos, sizeof(Class->NumProtos), 1) != 1 ||
-        fp->FRead(&Class->NumProtoSets, sizeof(Class->NumProtoSets), 1) != 1 ||
+        fp->FRead(&num_proto_sets, sizeof(num_proto_sets), 1) != 1 ||
         fp->FRead(&Class->NumConfigs, sizeof(Class->NumConfigs), 1) != 1) {
       tprintf("Bad read of inttemp!\n");
+      return nullptr;
+    }
+    // The destructor frees ProtoSets[0..NumProtoSets), so NumProtoSets only
+    // counts sets that have actually been stored.
+    if (num_proto_sets > MAX_NUM_PROTO_SETS ||
+        Class->NumProtos > num_proto_sets * PROTOS_PER_PROTO_SET) {
+      tprintf("Bad number of protos in inttemp!\n");
+      return nullptr;
     }
     if (version_id == 0) {
       // Only version 0 writes 5 pointless pointers to the file.
-      for (j = 0; j < 5; ++j) {
+      for (int j = 0; j < 5; ++j) {
         int32_t junk;
         if (fp->FRead(&junk, sizeof(junk), 1) != 1) {
           tprintf("Bad read of inttemp!\n");
+          return nullptr;
         }
       }
     }
     unsigned num_configs = version_id < 4 ? MaxNumConfigs : Class->NumConfigs;
-    ASSERT_HOST(num_configs <= MaxNumConfigs);
+    if (num_configs > MaxNumConfigs) {
+      tprintf("Bad number of configs in inttemp!\n");
+      return nullptr;
+    }
     if (fp->FReadEndian(Class->ConfigLengths, sizeof(uint16_t), num_configs) != num_configs) {
       tprintf("Bad read of inttemp!\n");
-    }
-    if (version_id < 2) {
-      ClassForClassId(Templates, ClassIdFor[i]) = Class;
-    } else {
-      ClassForClassId(Templates, i) = Class;
+      return nullptr;
     }
 
     /* then read in the proto lengths */
+    const unsigned num_proto_lengths = num_proto_sets * PROTOS_PER_PROTO_SET;
     Class->ProtoLengths.clear();
-    if (MaxNumIntProtosIn(Class) > 0) {
-      Class->ProtoLengths.resize(MaxNumIntProtosIn(Class));
-      if (fp->FRead(&Class->ProtoLengths[0], sizeof(uint8_t), MaxNumIntProtosIn(Class)) !=
-          MaxNumIntProtosIn(Class)) {
+    if (num_proto_lengths > 0) {
+      Class->ProtoLengths.resize(num_proto_lengths);
+      if (fp->FRead(&Class->ProtoLengths[0], sizeof(uint8_t), num_proto_lengths) !=
+          num_proto_lengths) {
         tprintf("Bad read of inttemp!\n");
+        return nullptr;
       }
     }
 
     /* then read in the proto sets */
-    for (j = 0; j < Class->NumProtoSets; j++) {
-      auto ProtoSet = new PROTO_SET_STRUCT;
+    for (int j = 0; j < num_proto_sets; j++) {
+      auto ProtoSet = std::make_unique<PROTO_SET_STRUCT>();
       unsigned num_buckets = NUM_PP_PARAMS * NUM_PP_BUCKETS * WERDS_PER_PP_VECTOR;
       if (fp->FReadEndian(&ProtoSet->ProtoPruner, sizeof(ProtoSet->ProtoPruner[0][0][0]),
                           num_buckets) != num_buckets) {
         tprintf("Bad read of inttemp!\n");
+        return nullptr;
       }
       for (x = 0; x < PROTOS_PER_PROTO_SET; x++) {
         if (fp->FRead(&ProtoSet->Protos[x].A, sizeof(ProtoSet->Protos[x].A), 1) != 1 ||
@@ -807,24 +846,37 @@ INT_TEMPLATES_STRUCT *Classify::ReadIntTemplates(TFile *fp) {
             fp->FRead(&ProtoSet->Protos[x].C, sizeof(ProtoSet->Protos[x].C), 1) != 1 ||
             fp->FRead(&ProtoSet->Protos[x].Angle, sizeof(ProtoSet->Protos[x].Angle), 1) != 1) {
           tprintf("Bad read of inttemp!\n");
+          return nullptr;
         }
         if (fp->FReadEndian(&ProtoSet->Protos[x].Configs, sizeof(ProtoSet->Protos[x].Configs[0]),
                             WerdsPerConfigVec) != WerdsPerConfigVec) {
           tprintf("Bad read of inttemp!\n");
+          return nullptr;
         }
       }
-      Class->ProtoSets[j] = ProtoSet;
+      Class->ProtoSets[j] = ProtoSet.release();
+      Class->NumProtoSets = j + 1;
     }
     if (version_id < 4) {
       Class->font_set_id = -1;
-    } else {
-      fp->FReadEndian(&Class->font_set_id, sizeof(Class->font_set_id), 1);
+    } else if (fp->FReadEndian(&Class->font_set_id, sizeof(Class->font_set_id), 1) != 1) {
+      tprintf("Bad read of inttemp!\n");
+      return nullptr;
     }
+    const unsigned class_index = version_id < 2 ? ClassIdFor[i] : i;
+    if (ClassForClassId(Templates, class_index) != nullptr) {
+      tprintf("Duplicate class id in inttemp!\n");
+      return nullptr;
+    }
+    ClassForClassId(Templates, class_index) = Class.release();
   }
 
   if (version_id < 2) {
     /* add an empty nullptr class with class id 0 */
-    assert(UnusedClassIdIn(Templates, 0));
+    if (!UnusedClassIdIn(Templates, 0)) {
+      tprintf("Class id 0 is reserved in inttemp!\n");
+      return nullptr;
+    }
     ClassForClassId(Templates, 0) = new INT_CLASS_STRUCT(1, 1);
     ClassForClassId(Templates, 0)->font_set_id = -1;
     Templates->NumClasses++;
@@ -846,14 +898,16 @@ INT_TEMPLATES_STRUCT *Classify::ReadIntTemplates(TFile *fp) {
   }
   if (version_id >= 4) {
     using namespace std::placeholders; // for _1, _2
-    this->fontinfo_table_.read(fp, std::bind(read_info, _1, _2));
-    if (version_id >= 5) {
-      this->fontinfo_table_.read(fp, std::bind(read_spacing_info, _1, _2));
+    if (!this->fontinfo_table_.read(fp, std::bind(read_info, _1, _2)) ||
+        (version_id >= 5 &&
+         !this->fontinfo_table_.read(fp, std::bind(read_spacing_info, _1, _2))) ||
+        !this->fontset_table_.read(fp, [](auto *f, auto *fs) { return f->DeSerialize(*fs); })) {
+      tprintf("Bad read of inttemp font tables!\n");
+      return nullptr;
     }
-    this->fontset_table_.read(fp, [](auto *f, auto *fs) { return f->DeSerialize(*fs); } );
   }
 
-  return (Templates);
+  return Templates.release();
 } /* ReadIntTemplates */
 
 #ifndef GRAPHICS_DISABLED

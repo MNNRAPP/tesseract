@@ -236,6 +236,13 @@ ADAPT_TEMPLATES_STRUCT *Classify::ReadAdaptedTemplates(TFile *fp) {
 
   /* then read in the basic integer templates */
   Templates->Templates = ReadIntTemplates(fp);
+  if (Templates->Templates == nullptr) {
+    // The raw read above filled Class[] from the file, so give the destructor
+    // an empty set of integer templates and nothing of Class[] to free.
+    Templates->Templates = new INT_TEMPLATES_STRUCT;
+    delete Templates;
+    return nullptr;
+  }
 
   /* then read in the adaptive info for each class */
   for (unsigned i = 0; i < (Templates->Templates)->NumClasses; i++) {
