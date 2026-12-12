@@ -2322,6 +2322,9 @@ int TessBaseAPI::NumDawgs() const {
 /** Escape a char string - replace <>&"' with HTML codes. */
 std::string HOcrEscape(const char *text) {
   std::string ret;
+  if (text == nullptr) {
+    return ret;
+  }
   const char *ptr;
   for (ptr = text; *ptr; ptr++) {
     switch (*ptr) {
