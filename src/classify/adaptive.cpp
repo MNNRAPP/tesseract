@@ -107,8 +107,10 @@ ADAPT_TEMPLATES_STRUCT::ADAPT_TEMPLATES_STRUCT(UNICHARSET &unicharset) {
 }
 
 ADAPT_TEMPLATES_STRUCT::~ADAPT_TEMPLATES_STRUCT() {
-  for (unsigned i = 0; i < (Templates)->NumClasses; i++) {
-    delete Class[i];
+  if (Templates != nullptr) {
+    for (unsigned i = 0; i < Templates->NumClasses; i++) {
+      delete Class[i];
+    }
   }
   delete Templates;
 }
@@ -236,6 +238,10 @@ ADAPT_TEMPLATES_STRUCT *Classify::ReadAdaptedTemplates(TFile *fp) {
 
   /* then read in the basic integer templates */
   Templates->Templates = ReadIntTemplates(fp);
+  if (Templates->Templates == nullptr) {
+    delete Templates;
+    return nullptr;
+  }
 
   /* then read in the adaptive info for each class */
   for (unsigned i = 0; i < (Templates->Templates)->NumClasses; i++) {
