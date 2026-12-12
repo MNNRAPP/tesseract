@@ -465,6 +465,10 @@ char *TessBaseAPI::TesseractRect(const unsigned char *imagedata, int bytes_per_p
   if (tesseract_ == nullptr || width < kMinRectSize || height < kMinRectSize) {
     return nullptr; // Nothing worth doing.
   }
+  // The invented image starts at the origin and is height + top rows tall.
+  if (left < 0 || top < 0 || top > INT32_MAX - height) {
+    return nullptr;
+  }
 
   // Since this original api didn't give the exact size of the image,
   // we have to invent a reasonable value.

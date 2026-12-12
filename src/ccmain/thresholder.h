@@ -161,6 +161,11 @@ protected:
   /// Common initialization shared between SetImage methods.
   virtual void Init();
 
+  /// Return true if the rectangle has no pixels in the image.
+  bool IsRectEmpty() const {
+    return rect_width_ <= 0 || rect_height_ <= 0;
+  }
+
   /// Return true if we are processing the full image.
   bool IsFullImage() const {
     return rect_left_ == 0 && rect_top_ == 0 && rect_width_ == image_width_ &&
