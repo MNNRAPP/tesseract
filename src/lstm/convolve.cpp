@@ -46,7 +46,18 @@ bool Convolve::DeSerialize(TFile *fp) {
   if (!fp->DeSerialize(&half_y_)) {
     return false;
   }
-  no_ = ni_ * (2 * half_x_ + 1) * (2 * half_y_ + 1);
+  // The radii come from the model file and drive per-pixel loops in
+  // Forward/Backward, so bound them as well as the resulting depth.
+  if (ni_ <= 0 || half_x_ < 0 || half_y_ < 0 || half_x_ > kMaxHalfSize ||
+      half_y_ > kMaxHalfSize) {
+    return false;
+  }
+  int64_t depth = static_cast<int64_t>(ni_) * (2 * int64_t{half_x_} + 1) *
+                  (2 * int64_t{half_y_} + 1);
+  if (depth > INT32_MAX) {
+    return false;
+  }
+  no_ = static_cast<int32_t>(depth);
   return true;
 }
 
