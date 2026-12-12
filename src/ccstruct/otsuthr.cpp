@@ -19,6 +19,8 @@
 #include "otsuthr.h"
 
 #include <allheaders.h>
+#include <algorithm>
+#include <cstdint>
 #include <cstring>
 #include "helpers.h"
 
@@ -94,14 +96,20 @@ void HistogramRect(Image src_pix, int channel, int left, int top, int width, int
                    int *histogram) {
   int num_channels = pixGetDepth(src_pix) / 8;
   channel = ClipToRange(channel, 0, num_channels - 1);
-  int bottom = top + height;
   memset(histogram, 0, sizeof(*histogram) * kHistogramSize);
+  // Only count pixels that lie inside src_pix.
+  const int x0 = std::max(left, 0);
+  const int y0 = std::max(top, 0);
+  const int x1 = static_cast<int>(
+      std::min<int64_t>(static_cast<int64_t>(left) + width, pixGetWidth(src_pix)));
+  const int y1 = static_cast<int>(
+      std::min<int64_t>(static_cast<int64_t>(top) + height, pixGetHeight(src_pix)));
   int src_wpl = pixGetWpl(src_pix);
   l_uint32 *srcdata = pixGetData(src_pix);
-  for (int y = top; y < bottom; ++y) {
+  for (int y = y0; y < y1; ++y) {
     const l_uint32 *linedata = srcdata + y * src_wpl;
-    for (int x = 0; x < width; ++x) {
-      int pixel = GET_DATA_BYTE(linedata, (x + left) * num_channels + channel);
+    for (int x = x0; x < x1; ++x) {
+      int pixel = GET_DATA_BYTE(linedata, x * num_channels + channel);
       ++histogram[pixel];
     }
   }

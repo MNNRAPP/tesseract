@@ -76,6 +76,14 @@ void ImageThresholder::SetImage(const unsigned char *imagedata, int width, int h
     bpp = 1;
   }
   Image pix = pixCreate(width, height, bpp == 24 ? 32 : bpp);
+  if (pix == nullptr) {
+    tprintf("Cannot create image of size %dx%d\n", width, height);
+    Clear();
+    image_width_ = 0;
+    image_height_ = 0;
+    Init();
+    return;
+  }
   l_uint32 *data = pixGetData(pix);
   int wpl = pixGetWpl(pix);
   switch (bpp) {
@@ -130,11 +138,25 @@ void ImageThresholder::SetImage(const unsigned char *imagedata, int width, int h
 
 // Store the coordinates of the rectangle to process for later use.
 // Doesn't actually do any thresholding.
+// The rectangle is clipped to the image, because the thresholders index the
+// source pixels with it directly. A rectangle with no overlap becomes empty,
+// and thresholding an empty rectangle fails.
 void ImageThresholder::SetRectangle(int left, int top, int width, int height) {
-  rect_left_ = left;
-  rect_top_ = top;
-  rect_width_ = width;
-  rect_height_ = height;
+  const int64_t x0 = std::max<int64_t>(left, 0);
+  const int64_t y0 = std::max<int64_t>(top, 0);
+  const int64_t x1 = std::min<int64_t>(static_cast<int64_t>(left) + width, image_width_);
+  const int64_t y1 = std::min<int64_t>(static_cast<int64_t>(top) + height, image_height_);
+  if (width <= 0 || height <= 0 || x1 <= x0 || y1 <= y0) {
+    rect_left_ = 0;
+    rect_top_ = 0;
+    rect_width_ = 0;
+    rect_height_ = 0;
+    return;
+  }
+  rect_left_ = static_cast<int>(x0);
+  rect_top_ = static_cast<int>(y0);
+  rect_width_ = static_cast<int>(x1 - x0);
+  rect_height_ = static_cast<int>(y1 - y0);
 }
 
 // Get enough parameters to be able to rebuild bounding boxes in the
@@ -184,6 +206,11 @@ std::tuple<bool, Image, Image, Image> ImageThresholder::Threshold(
                                                       ThresholdMethod method) {
   Image pix_binary = nullptr;
   Image pix_thresholds = nullptr;
+
+  if (IsRectEmpty()) {
+    tprintf("Rectangle does not intersect the image\n");
+    return std::make_tuple(false, nullptr, nullptr, nullptr);
+  }
 
   if (pix_channels_ == 0) {
     // We have a binary image, but it still has to be copied, as this API
@@ -286,6 +313,10 @@ bool ImageThresholder::ThresholdToPix(Image *pix) {
     tprintf("Image too large: (%d, %d)\n", image_width_, image_height_);
     return false;
   }
+  if (IsRectEmpty()) {
+    tprintf("Rectangle does not intersect the image\n");
+    return false;
+  }
   // Handle binary image
   if (pix_channels_ == 0) {
     // We have a binary image, but it still has to be copied, as this API
@@ -299,6 +330,13 @@ bool ImageThresholder::ThresholdToPix(Image *pix) {
   Image src = pix_;
   if (pixGetColormap(src)) {
     src = pixRemoveColormap(src, REMOVE_CMAP_BASED_ON_SRC);
+  }
+  if (src == nullptr || rect_left_ + rect_width_ > pixGetWidth(src) ||
+      rect_top_ + rect_height_ > pixGetHeight(src)) {
+    if (src != pix_) {
+      src.destroy();
+    }
+    return false;
   }
   OtsuThresholdRectToPix(src, pix);
   if (src != pix_) {
@@ -319,6 +357,9 @@ Image ImageThresholder::GetPixRectThresholds() {
     return nullptr;
   }
   Image pix_grey = GetPixRectGrey();
+  if (pix_grey == nullptr) {
+    return nullptr;
+  }
   int width = pixGetWidth(pix_grey);
   int height = pixGetHeight(pix_grey);
   std::vector<int> thresholds;
@@ -342,6 +383,9 @@ void ImageThresholder::Init() {
 // the layout analysis that uses it will only be available with Leptonica,
 // so there is no raw equivalent.
 Image ImageThresholder::GetPixRect() {
+  if (IsRectEmpty()) {
+    return nullptr;
+  }
   if (IsFullImage()) {
     // Just clone the whole thing.
     return pix_.clone();
@@ -360,6 +404,9 @@ Image ImageThresholder::GetPixRect() {
 // Provided to the classifier to extract features from the greyscale image.
 Image ImageThresholder::GetPixRectGrey() {
   auto pix = GetPixRect(); // May have to be reduced to grey.
+  if (pix == nullptr) {
+    return nullptr;
+  }
   int depth = pixGetDepth(pix);
   if (depth != 8 || pixGetColormap(pix)) {
     if (depth == 24) {
