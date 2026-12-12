@@ -89,7 +89,7 @@ bool TessAltoRenderer::AddImageHandler(TessBaseAPI *api) {
       "\t\t<MeasurementUnit>pixel</MeasurementUnit>\n"
       "\t\t<sourceImageInformation>\n"
       "\t\t\t<fileName>");
-    AppendString(api->GetInputName());
+    AppendString(HOcrEscape(api->GetInputName()).c_str());
     AppendString(
       "</fileName>\n"
       "\t\t</sourceImageInformation>\n"
