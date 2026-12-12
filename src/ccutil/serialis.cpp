@@ -88,6 +88,9 @@ bool TFile::DeSerializeSkip(size_t size) {
   if (!DeSerialize(&len)) {
     return false;
   }
+  if (size != 0 && len > SIZE_MAX / size) {
+    return false;
+  }
   return Skip(len * size);
 }
 
@@ -133,6 +136,9 @@ bool TFile::Serialize(const std::vector<char> &data) {
 }
 
 bool TFile::Skip(size_t count) {
+  if (offset_ > data_->size() || count > data_->size() - offset_) {
+    return false;
+  }
   offset_ += count;
   return true;
 }
@@ -221,6 +227,9 @@ size_t TFile::FReadEndian(void *buffer, size_t size, size_t count) {
 size_t TFile::FRead(void *buffer, size_t size, size_t count) {
   ASSERT_HOST(!is_writing_);
   ASSERT_HOST(size > 0);
+  if (offset_ >= data_->size()) {
+    return 0;
+  }
   size_t required_size;
   if (SIZE_MAX / size <= count) {
     // Avoid integer overflow.
