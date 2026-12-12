@@ -230,6 +230,14 @@ void SVNetwork::Close() {
   stream_ = -1;
 }
 
+void SVNetwork::Shutdown() {
+#  ifdef _WIN32
+  shutdown(stream_, SD_BOTH);
+#  else
+  shutdown(stream_, SHUT_RDWR);
+#  endif
+}
+
 // The program to invoke to start ScrollView
 static const char *ScrollViewProg() {
 #  ifdef _WIN32
