@@ -81,6 +81,10 @@ if(NOT BUILD_TRAINING_TOOLS)
   list(REMOVE_ITEM TEST_SOURCES ${TRAINING_TESTS})
 endif()
 
+# This target only needs libtesseract. Keep it off the training-library link
+# line so it builds when the training tools are not part of the same target.
+list(REMOVE_ITEM TEST_SOURCES unbounded_deserialize_test.cc)
+
 set(TATWEEL_TEST_EXTRA_SRC util/utf8/unilib.cc util/utf8/unicodetext.cc
                            third_party/utf/rune.c)
 
@@ -105,6 +109,12 @@ foreach(test_source IN LISTS TEST_SOURCES)
   target_link_libraries(${test_name} PRIVATE ${COMMON_LINK_LIBS})
   add_test(NAME ${test_name} COMMAND ${test_name})
 endforeach()
+
+add_executable(unbounded_deserialize_test unbounded_deserialize_test.cc)
+target_compile_definitions(unbounded_deserialize_test PRIVATE ${COMMON_COMPILE_DEFINITIONS})
+target_include_directories(unbounded_deserialize_test PRIVATE ${COMMON_INCLUDE_DIRS})
+target_link_libraries(unbounded_deserialize_test PRIVATE libtesseract GTest::gtest_main)
+add_test(NAME unbounded_deserialize_test COMMAND unbounded_deserialize_test)
 
 # Discover tests gtest_discover_tests(apiexample_test baseapi_test
 # baseapi_thread_test) add_test(baseapi_gtests baseapi_test.cc)
