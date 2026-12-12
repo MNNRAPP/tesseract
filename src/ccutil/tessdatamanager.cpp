@@ -71,9 +71,20 @@ bool TessdataManager::LoadArchiveFile(const char *filename) {
           if (TessdataTypeFromFileName(component, &type)) {
             int64_t size = archive_entry_size(ae);
             if (size > 0) {
-              entries_[type].resize(size);
-              if (archive_read_data(a, &entries_[type][0], size) == size) {
+              // The declared size comes from the archive header, so grow the
+              // buffer only as data is actually read.
+              auto &entry = entries_[type];
+              entry.clear();
+              char buffer[8192];
+              la_ssize_t n;
+              while (static_cast<int64_t>(entry.size()) < size &&
+                     (n = archive_read_data(a, buffer, sizeof(buffer))) > 0) {
+                entry.insert(entry.end(), buffer, buffer + n);
+              }
+              if (static_cast<int64_t>(entry.size()) == size) {
                 is_loaded_ = true;
+              } else {
+                entry.clear();
               }
             }
           }
@@ -130,20 +141,31 @@ bool TessdataManager::LoadMemBuffer(const char *name, const char *data, int size
   if (!fp.DeSerialize(&offset_table[0], num_entries)) {
     return false;
   }
+  // Components are stored back to back after the header, so every offset must
+  // lie between the current read position and the end of the buffer before
+  // it is used to size a component.
+  int64_t pos = sizeof(num_entries) + static_cast<int64_t>(num_entries) * sizeof(int64_t);
   for (unsigned i = 0; i < num_entries && i < TESSDATA_NUM_ENTRIES; ++i) {
     if (offset_table[i] >= 0) {
-      int64_t entry_size = size - offset_table[i];
+      int64_t end = size;
       unsigned j = i + 1;
       while (j < num_entries && offset_table[j] == -1) {
         ++j;
       }
       if (j < num_entries) {
-        entry_size = offset_table[j] - offset_table[i];
+        end = offset_table[j];
       }
-      entries_[i].resize(entry_size);
-      if (!fp.DeSerialize(&entries_[i][0], entry_size)) {
+      if (offset_table[i] < pos || end < offset_table[i] || end > size) {
+        Clear();
         return false;
       }
+      int64_t entry_size = end - offset_table[i];
+      entries_[i].resize(entry_size);
+      if (entry_size > 0 && !fp.DeSerialize(&entries_[i][0], entry_size)) {
+        Clear();
+        return false;
+      }
+      pos += entry_size;
     }
   }
   if (entries_[TESSDATA_VERSION].empty()) {
