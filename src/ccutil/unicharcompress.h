@@ -73,8 +73,20 @@ public:
   }
   // Reads from the given file. Returns false in case of error.
   bool DeSerialize(TFile *fp) {
-    return fp->DeSerialize(&self_normalized_) && fp->DeSerialize(&length_) &&
-           fp->DeSerialize(&code_[0], length_);
+    int32_t length;
+    if (!fp->DeSerialize(&self_normalized_) || !fp->DeSerialize(&length)) {
+      return false;
+    }
+    // code_ holds kMaxCodeLen values, so the length from the file must be
+    // checked before it is used as the copy count.
+    if (length < 0 || length > kMaxCodeLen) {
+      return false;
+    }
+    if (!fp->DeSerialize(&code_[0], length)) {
+      return false;
+    }
+    length_ = length;
+    return true;
   }
   bool operator==(const RecodedCharID &other) const {
     if (length_ != other.length_) {

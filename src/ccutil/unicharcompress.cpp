@@ -324,6 +324,18 @@ bool UnicharCompress::DeSerialize(TFile *fp) {
   if (!fp->DeSerialize(encoder_)) {
     return false;
   }
+  // SetupDecoder indexes by code values and by the last position of each
+  // code, so every code must be non-empty and non-negative.
+  for (const auto &code : encoder_) {
+    if (code.empty()) {
+      return false;
+    }
+    for (int i = 0; i < code.length(); ++i) {
+      if (code(i) < 0) {
+        return false;
+      }
+    }
+  }
   ComputeCodeRange();
   SetupDecoder();
   return true;
