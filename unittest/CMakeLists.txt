@@ -31,8 +31,13 @@ file(
   RELATIVE ${CMAKE_CURRENT_SOURCE_DIR}
   "*.cc")
 
-set(COMMON_LINK_LIBS libtesseract GTest::gtest_main common_training
-                     unicharset_training)
+set(COMMON_LINK_LIBS libtesseract GTest::gtest_main)
+# Training libraries are created after this directory is configured, and are
+# not built when BUILD_TRAINING_TOOLS is off. Tests that only need the OCR
+# library, including the unicharset overflow tests, link libtesseract alone.
+if(BUILD_TRAINING_TOOLS)
+  list(APPEND COMMON_LINK_LIBS common_training unicharset_training)
+endif()
 
 set(TRAINING_TESTS
     commandlineflags_test.cc
