@@ -79,6 +79,7 @@ void ParseArguments(int *argc, char ***argv) {
 #  include "tessdatamanager.h"
 #  include "tprintf.h"
 #  include "unicity_table.h"
+#  include <cctype>
 
 namespace tesseract {
 
@@ -348,7 +349,13 @@ void ReadTrainingSamples(const FEATURE_DEFS_STRUCT &feature_definitions, const c
       continue;
     }
 
-    sscanf(buffer, "%*s %s", unichar);
+    static_assert(UNICHAR_LEN == 30, "The field width below must be UNICHAR_LEN");
+    int end = 0;
+    if (sscanf(buffer, "%*s %30s%n", unichar, &end) != 1 ||
+        (buffer[end] != '\0' && !isspace(static_cast<unsigned char>(buffer[end])))) {
+      tprintf("Error: Bad unichar in training sample line: %s", buffer);
+      exit(1);
+    }
     if (unicharset != nullptr && !unicharset->contains_unichar(unichar)) {
       unicharset->unichar_insert(unichar);
       if (unicharset->size() > MAX_NUM_CLASSES) {

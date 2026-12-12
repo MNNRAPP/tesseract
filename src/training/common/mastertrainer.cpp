@@ -22,6 +22,7 @@
 #endif
 
 #include <allheaders.h>
+#include <cctype>
 #include <cmath>
 #include <ctime>
 #include "boxread.h"
@@ -459,6 +460,21 @@ bool MasterTrainer::LoadXHeights(const char *filename) {
   return true;
 } // LoadXHeights
 
+// Reads one whitespace-delimited token from fp into buf. Returns false if
+// there is no token or if it does not fit in buf with its terminating NUL.
+static bool ReadSpacingUnichar(FILE *fp, char (&buf)[UNICHAR_LEN]) {
+  static_assert(UNICHAR_LEN == 30, "The field width below must be UNICHAR_LEN - 1");
+  if (tfscanf(fp, "%29s", buf) != 1) {
+    return false;
+  }
+  int next = fgetc(fp);
+  if (next == EOF) {
+    return true;
+  }
+  ungetc(next, fp);
+  return isascii(next) && isspace(next);
+}
+
 // Reads spacing stats from filename and adds them to fontinfo_table.
 bool MasterTrainer::AddSpacingInfo(const char *filename) {
   FILE *fontinfo_file = fopen(filename, "rb");
@@ -483,10 +499,11 @@ bool MasterTrainer::AddSpacingInfo(const char *filename) {
   ASSERT_HOST(tfscanf(fontinfo_file, "%d\n", &num_unichars) == 1);
   FontInfo *fi = &fontinfo_table_.at(fontinfo_id);
   fi->init_spacing(unicharset_.size());
-  FontSpacingInfo *spacing = nullptr;
   for (int l = 0; l < num_unichars; ++l) {
-    if (tfscanf(fontinfo_file, "%s %d %d %d", uch, &x_gap_before, &x_gap_after,
-                &num_kerned) != 4) {
+    FontSpacingInfo *spacing = nullptr;
+    if (!ReadSpacingUnichar(fontinfo_file, uch) ||
+        tfscanf(fontinfo_file, " %d %d %d", &x_gap_before, &x_gap_after,
+                &num_kerned) != 3) {
       tprintf("Bad format of font spacing file %s\n", filename);
       fclose(fontinfo_file);
       return false;
@@ -498,7 +515,8 @@ bool MasterTrainer::AddSpacingInfo(const char *filename) {
       spacing->x_gap_after = static_cast<int16_t>(x_gap_after * scale);
     }
     for (int k = 0; k < num_kerned; ++k) {
-      if (tfscanf(fontinfo_file, "%s %d", kerned_uch, &x_gap) != 2) {
+      if (!ReadSpacingUnichar(fontinfo_file, kerned_uch) ||
+          tfscanf(fontinfo_file, " %d", &x_gap) != 1) {
         tprintf("Bad format of font spacing file %s\n", filename);
         fclose(fontinfo_file);
         delete spacing;
