@@ -313,6 +313,10 @@ bool WeightMatrix::DeSerialize(bool training, TFile *fp) {
       scale /= INT8_MAX;
     }
 #endif
+    // The multiplies read one scale per output row.
+    if (scales_.size() < static_cast<size_t>(wi_.dim1())) {
+      return false;
+    }
     if (IntSimdMatrix::intSimdMatrix) {
       int32_t rounded_num_out;
       IntSimdMatrix::intSimdMatrix->Init(wi_, shaped_w_, rounded_num_out);
@@ -332,9 +336,21 @@ bool WeightMatrix::DeSerialize(bool training, TFile *fp) {
           return false;
         }
       }
+      if (!HasTrainingShape()) {
+        return false;
+      }
     }
   }
   return true;
+}
+
+// Returns true if the training arrays match the float weights that Update
+// applies them to.
+bool WeightMatrix::HasTrainingShape() const {
+  auto same_shape = [this](const GENERIC_2D_ARRAY<TFloat> &a) {
+    return a.dim1() == wf_.dim1() && a.dim2() == wf_.dim2();
+  };
+  return same_shape(updates_) && (!use_adam_ || same_shape(dw_sq_sum_));
 }
 
 // As DeSerialize, but reads an old (float) format WeightMatrix for
@@ -357,6 +373,9 @@ bool WeightMatrix::DeSerializeOld(bool training, TFile *fp) {
     for (float old_scale : old_scales) {
       scales_.push_back(old_scale);
     }
+    if (scales_.size() < static_cast<size_t>(wi_.dim1())) {
+      return false;
+    }
   } else {
     GENERIC_2D_ARRAY<float> float_array;
     if (!float_array.DeSerialize(fp)) {
@@ -373,6 +392,9 @@ bool WeightMatrix::DeSerializeOld(bool training, TFile *fp) {
     FloatToDouble(float_array, updates_);
     // Errs was only used in int training, which is now dead.
     if (!float_array.DeSerialize(fp)) {
+      return false;
+    }
+    if (!int_mode_ && !HasTrainingShape()) {
       return false;
     }
   }

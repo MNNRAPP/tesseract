@@ -29,6 +29,7 @@
 
 #include "functions.h"
 #include "networkscratch.h"
+#include "tprintf.h"
 
 // Number of threads to use for parallel calculation of Forward and Backward.
 #ifdef _OPENMP
@@ -121,7 +122,15 @@ bool FullyConnected::Serialize(TFile *fp) const {
 
 // Reads from the given file. Returns false in case of error.
 bool FullyConnected::DeSerialize(TFile *fp) {
-  return weights_.DeSerialize(IsTraining(), fp);
+  if (!weights_.DeSerialize(IsTraining(), fp)) {
+    return false;
+  }
+  // Forward and Backward size their buffers from ni_ and no_.
+  if (!weights_.HasShape(no_, ni_)) {
+    tprintf("Weights of %s do not match its %d inputs and %d outputs\n", name_.c_str(), ni_, no_);
+    return false;
+  }
+  return true;
 }
 
 // Runs forward propagation of activations on the input line.

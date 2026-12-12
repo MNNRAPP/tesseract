@@ -107,6 +107,13 @@ public:
   int NumOutputs() const {
     return int_mode_ ? wi_.dim1() : wf_.dim1();
   }
+  // Returns true if the weights map num_inputs values plus a bias to
+  // num_outputs values, which is the shape the multiplies assume.
+  bool HasShape(int num_outputs, int num_inputs) const {
+    int rows = int_mode_ ? wi_.dim1() : wf_.dim1();
+    int cols = int_mode_ ? wi_.dim2() : wf_.dim2();
+    return num_outputs > 0 && num_inputs >= 0 && rows == num_outputs && cols - 1 == num_inputs;
+  }
   // Provides one set of weights. Only used by peep weight maxpool.
   const TFloat *GetWeights(int index) const {
     return wf_[index];
@@ -122,6 +129,8 @@ public:
 
   // Writes to the given file. Returns false in case of error.
   bool Serialize(bool training, TFile *fp) const;
+  // Returns true if updates_ and dw_sq_sum_ have the shape of wf_.
+  bool HasTrainingShape() const;
   // Reads from the given file. Returns false in case of error.
   bool DeSerialize(bool training, TFile *fp);
   // As DeSerialize, but reads an old (float) format WeightMatrix for

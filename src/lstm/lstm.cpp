@@ -261,7 +261,12 @@ bool LSTM::DeSerialize(TFile *fp) {
   } else {
     nf_ = 0;
   }
+  if (ni_ < 0 || no_ <= 0) {
+    return false;
+  }
   is_2d_ = false;
+  // Forward sizes the gate buffers from ns_ and the gate input from na_, so
+  // every gate must have exactly that shape.
   for (int w = 0; w < WT_COUNT; ++w) {
     if (w == GFS && !Is2D()) {
       continue;
@@ -271,15 +276,40 @@ bool LSTM::DeSerialize(TFile *fp) {
     }
     if (w == CI) {
       ns_ = gate_weights_[CI].NumOutputs();
-      is_2d_ = na_ - nf_ == ni_ + 2 * ns_;
+      if (ns_ <= 0) {
+        return false;
+      }
+      int64_t na_1d = static_cast<int64_t>(ni_) + nf_ + ns_;
+      is_2d_ = na_ == na_1d + ns_;
+      if (na_ != na_1d && !is_2d_) {
+        tprintf("LSTM %s input size %d does not match its gates\n", name_.c_str(), na_);
+        return false;
+      }
+    }
+    if (!gate_weights_[w].HasShape(ns_, na_)) {
+      tprintf("LSTM %s gate %d weights do not match its sizes\n", name_.c_str(), w);
+      return false;
     }
   }
   delete softmax_;
+  softmax_ = nullptr;
   if (type_ == NT_LSTM_SOFTMAX || type_ == NT_LSTM_SOFTMAX_ENCODED) {
-    softmax_ = static_cast<FullyConnected *>(Network::CreateFromFile(fp));
-    if (softmax_ == nullptr) {
+    Network *softmax = Network::CreateFromFile(fp);
+    if (softmax == nullptr) {
       return false;
     }
+    // Forward feeds the ns_ outputs to the softmax and reads back no_ values.
+    if ((softmax->type() != NT_SOFTMAX && softmax->type() != NT_SOFTMAX_NO_CTC) ||
+        softmax->NumInputs() != ns_ || softmax->NumOutputs() != no_) {
+      tprintf("LSTM %s softmax does not match its sizes\n", name_.c_str());
+      delete softmax;
+      return false;
+    }
+    softmax_ = static_cast<FullyConnected *>(softmax);
+  } else if (ns_ != no_) {
+    // Without a softmax, Forward writes the ns_ state values as no_ outputs.
+    tprintf("LSTM %s output size %d does not match its gates\n", name_.c_str(), no_);
+    return false;
   } else {
     softmax_ = nullptr;
   }
