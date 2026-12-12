@@ -1188,6 +1188,7 @@ check_PROGRAMS += equationdetect_test
 endif # !DISABLED_LEGACY_ENGINE
 check_PROGRAMS += fileio_test
 check_PROGRAMS += heap_test
+check_PROGRAMS += tessdatamanager_load_test
 check_PROGRAMS += imagedata_test
 if !DISABLED_LEGACY_ENGINE
 check_PROGRAMS += indexmapbidi_test
@@ -1321,6 +1322,10 @@ fileio_test_LDADD = $(TRAINING_LIBS)
 heap_test_SOURCES = unittest/heap_test.cc
 heap_test_CPPFLAGS = $(unittest_CPPFLAGS)
 heap_test_LDADD = $(TESS_LIBS)
+
+tessdatamanager_load_test_SOURCES = unittest/tessdatamanager_load_test.cc
+tessdatamanager_load_test_CPPFLAGS = $(unittest_CPPFLAGS)
+tessdatamanager_load_test_LDADD = $(TESS_LIBS)
 
 imagedata_test_SOURCES = unittest/imagedata_test.cc
 imagedata_test_CPPFLAGS = $(unittest_CPPFLAGS)
