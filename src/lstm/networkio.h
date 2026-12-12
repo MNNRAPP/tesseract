@@ -151,6 +151,15 @@ public:
       memset(f_[t], 0, sizeof(*f_[t]) * NumFeatures());
     }
   }
+  // Zeroes the given range of a single time step.
+  void ZeroTimeStepGeneral(int t, int offset, int num_features) {
+    ASSERT_HOST(offset >= 0 && num_features >= 0 && offset + num_features <= NumFeatures());
+    if (int_mode_) {
+      memset(i_[t] + offset, 0, sizeof(*i_[t]) * num_features);
+    } else {
+      memset(f_[t] + offset, 0, sizeof(*f_[t]) * num_features);
+    }
+  }
   // Sets the given range to random values.
   void Randomize(int t, int offset, int num_features, TRand *randomizer);
 

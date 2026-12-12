@@ -26,7 +26,12 @@
 #include "networkscratch.h"
 #include "serialis.h"
 
+#include <cstdint>
+
 namespace tesseract {
+
+// Largest half window accepted from a model file. Real models use 1 or 2.
+const int kMaxConvolveHalf = 1024;
 
 Convolve::Convolve(const std::string &name, int ni, int half_x, int half_y)
     : Network(NT_CONVOLVE, name, ni, ni * (2 * half_x + 1) * (2 * half_y + 1))
@@ -44,6 +49,17 @@ bool Convolve::DeSerialize(TFile *fp) {
     return false;
   }
   if (!fp->DeSerialize(&half_y_)) {
+    return false;
+  }
+  // Forward writes ni_ values for every position in the window, so the full
+  // window size times ni_ must fit in no_.
+  if (ni_ <= 0 || half_x_ < 0 || half_y_ < 0 || half_x_ > kMaxConvolveHalf ||
+      half_y_ > kMaxConvolveHalf) {
+    return false;
+  }
+  const int64_t x_window = 2 * static_cast<int64_t>(half_x_) + 1;
+  const int64_t y_window = 2 * static_cast<int64_t>(half_y_) + 1;
+  if (x_window > INT32_MAX / y_window || x_window * y_window > INT32_MAX / ni_) {
     return false;
   }
   no_ = ni_ * (2 * half_x_ + 1) * (2 * half_y_ + 1);
