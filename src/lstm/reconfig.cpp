@@ -60,7 +60,14 @@ bool Reconfig::DeSerialize(TFile *fp) {
   if (!fp->DeSerialize(&y_scale_)) {
     return false;
   }
-  no_ = ni_ * x_scale_ * y_scale_;
+  if (ni_ <= 0 || x_scale_ <= 0 || y_scale_ <= 0) {
+    return false;
+  }
+  int64_t depth = static_cast<int64_t>(ni_) * x_scale_ * y_scale_;
+  if (depth > INT32_MAX) {
+    return false;
+  }
+  no_ = static_cast<int32_t>(depth);
   return true;
 }
 

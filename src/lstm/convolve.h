@@ -56,6 +56,9 @@ public:
                 NetworkIO *back_deltas) override;
 
 private:
+  // Largest half_x_/half_y_ accepted from a model file.
+  static constexpr int32_t kMaxHalfSize = 255;
+
   void DebugWeights() override {
     tprintf("Must override Network::DebugWeights for type %d\n", type_);
   }
