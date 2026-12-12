@@ -141,16 +141,14 @@ void FontInfoDeleteCallback(FontInfo f) {
 /*---------------------------------------------------------------------------*/
 // Callbacks used by UnicityTable to read/write FontInfo/FontSet structures.
 bool read_info(TFile *f, FontInfo *fi) {
-  uint32_t size;
-  if (!f->DeSerialize(&size)) {
+  std::string name;
+  if (!f->DeSerialize(name)) {
     return false;
   }
-  char *font_name = new char[size + 1];
+  char *font_name = new char[name.size() + 1];
   fi->name = font_name;
-  if (!f->DeSerialize(font_name, size)) {
-    return false;
-  }
-  font_name[size] = '\0';
+  memcpy(font_name, name.data(), name.size());
+  font_name[name.size()] = '\0';
   return f->DeSerialize(&fi->properties);
 }
 

@@ -291,22 +291,18 @@ bool WeightMatrix::DeSerialize(bool training, TFile *fp) {
     if (!wi_.DeSerialize(fp)) {
       return false;
     }
-    uint32_t size;
-    if (!fp->DeSerialize(&size)) {
+#ifdef FAST_FLOAT
+    std::vector<double> scales;
+    if (!fp->DeSerialize(scales)) {
       return false;
     }
-#ifdef FAST_FLOAT
-    scales_.reserve(size);
-    for (auto n = size; n > 0; n--) {
-      double val;
-      if (!fp->DeSerialize(&val)) {
-        return false;
-      }
+    scales_.clear();
+    scales_.reserve(scales.size());
+    for (auto val : scales) {
       scales_.push_back(val / INT8_MAX);
     }
 #else
-    scales_.resize(size);
-    if (!fp->DeSerialize(&scales_[0], size)) {
+    if (!fp->DeSerialize(scales_)) {
       return false;
     }
     for (auto &scale : scales_) {

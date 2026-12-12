@@ -91,9 +91,15 @@ bool TFile::DeSerializeSkip(size_t size) {
   return Skip(len * size);
 }
 
+size_t TFile::BytesRemaining() const {
+  return offset_ < data_->size() ? data_->size() - offset_ : 0;
+}
+
 bool TFile::DeSerialize(std::string &data) {
   uint32_t size;
   if (!DeSerialize(&size)) {
+    return false;
+  } else if (size > kMaxDeSerializeElements || size > BytesRemaining()) {
     return false;
   } else if (size > 0) {
     // TODO: optimize.
@@ -112,6 +118,8 @@ bool TFile::Serialize(const std::string &data) {
 bool TFile::DeSerialize(std::vector<char> &data) {
   uint32_t size;
   if (!DeSerialize(&size)) {
+    return false;
+  } else if (size > kMaxDeSerializeElements || size > BytesRemaining()) {
     return false;
   } else if (size > 0) {
     // TODO: optimize.
@@ -224,11 +232,11 @@ size_t TFile::FRead(void *buffer, size_t size, size_t count) {
   size_t required_size;
   if (SIZE_MAX / size <= count) {
     // Avoid integer overflow.
-    required_size = data_->size() - offset_;
+    required_size = BytesRemaining();
   } else {
     required_size = size * count;
-    if (data_->size() - offset_ < required_size) {
-      required_size = data_->size() - offset_;
+    if (BytesRemaining() < required_size) {
+      required_size = BytesRemaining();
     }
   }
   if (required_size > 0 && buffer != nullptr) {

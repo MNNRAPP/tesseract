@@ -76,6 +76,10 @@ public:
     swap_ = value;
   }
 
+  // Arbitrarily limit the number of elements of a deserialized vector or
+  // string to protect against bad data.
+  static constexpr uint32_t kMaxDeSerializeElements = 50000000;
+
   // Deserialize data.
   bool DeSerializeSize(int32_t *data);
   bool DeSerializeSkip(size_t size = 1);
@@ -93,11 +97,14 @@ public:
       return false;
     } else if (size == 0) {
       data.clear();
-    } else if (size > 50000000) {
-      // Arbitrarily limit the number of elements to protect against bad data.
+    } else if (size > kMaxDeSerializeElements) {
       return false;
     } else if constexpr (std::is_same<T, std::string>::value) {
       // Deserialize a string.
+      // Each string needs at least its 32-bit length prefix.
+      if (size > BytesRemaining() / sizeof(uint32_t)) {
+        return false;
+      }
       // TODO: optimize.
       data.resize(size);
       for (auto &item : data) {
@@ -116,6 +123,10 @@ public:
       }
     } else if constexpr (std::is_pointer<T>::value) {
       // Deserialize pointers.
+      // Each pointer needs at least its non-null flag byte.
+      if (size > BytesRemaining()) {
+        return false;
+      }
       // TODO: optimize.
       data.resize(size);
       for (uint32_t i = 0; i < size; i++) {
@@ -135,6 +146,9 @@ public:
       }
     } else {
       // Deserialize a non-class.
+      if (size > BytesRemaining() / sizeof(T)) {
+        return false;
+      }
       // TODO: optimize.
       data.resize(size);
       return DeSerialize(&data[0], size);
@@ -217,6 +231,9 @@ public:
   size_t FWrite(const void *buffer, size_t size, size_t count);
 
 private:
+  // Returns the number of bytes not yet read.
+  size_t BytesRemaining() const;
+
   // The buffered data from the file.
   std::vector<char> *data_ = nullptr;
   // The number of bytes used so far.
