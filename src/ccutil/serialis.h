@@ -192,6 +192,11 @@ public:
   // Skip data.
   bool Skip(size_t count);
 
+  // Returns the number of bytes that are still available for reading.
+  size_t BytesRemaining() const {
+    return data_ != nullptr && offset_ < data_->size() ? data_->size() - offset_ : 0;
+  }
+
   // Reads a line like fgets. Returns nullptr on EOF, otherwise buffer.
   // Reads at most buffer_size bytes, including '\0' terminator, even if
   // the line is longer. Does nothing if buffer_size <= 0.

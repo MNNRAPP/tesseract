@@ -145,12 +145,18 @@ bool read_info(TFile *f, FontInfo *fi) {
   if (!f->DeSerialize(&size)) {
     return false;
   }
-  char *font_name = new char[size + 1];
-  fi->name = font_name;
+  // A length that is not backed by data in the file is corrupt. Checking it
+  // here also keeps the allocation size below from overflowing.
+  if (size > f->BytesRemaining()) {
+    return false;
+  }
+  char *font_name = new char[static_cast<size_t>(size) + 1];
   if (!f->DeSerialize(font_name, size)) {
+    delete[] font_name;
     return false;
   }
   font_name[size] = '\0';
+  fi->name = font_name;
   return f->DeSerialize(&fi->properties);
 }
 
