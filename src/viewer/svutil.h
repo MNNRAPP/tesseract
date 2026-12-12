@@ -89,6 +89,10 @@ public:
   /// Close the connection to the server.
   void Close();
 
+  /// Shut down both directions of the connection without releasing the
+  /// socket, so other threads still holding stream_ cannot hit a reused fd.
+  void Shutdown();
+
   /// Flush the buffer.
   void Flush();
 

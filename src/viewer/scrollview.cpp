@@ -32,6 +32,7 @@
 #include <climits>
 #include <cstdarg>
 #include <cstring>
+#include <iostream>
 #include <map>
 #include <memory> // for std::unique_ptr
 #include <mutex> // for std::mutex
@@ -103,10 +104,17 @@ void ScrollView::MessageReceiver() {
 
     int ev_type;
 
-    int n;
+    int n = -1;
     // Fill the new SVEvent properly.
-    sscanf(message, "%d,%d,%d,%d,%d,%d,%d,%n", &window_id, &ev_type, &cur->x, &cur->y, &cur->x_size,
-           &cur->y_size, &cur->command_id, &n);
+    int fields = sscanf(message, "%d,%d,%d,%d,%d,%d,%d,%n", &window_id, &ev_type, &cur->x, &cur->y,
+                        &cur->x_size, &cur->y_size, &cur->command_id, &n);
+    // ev_type indexes event_table_, so a malformed line or an unknown type
+    // from the peer ends the connection rather than being dispatched.
+    if (fields != 7 || n < 0 || ev_type < 0 || ev_type >= SVET_COUNT) {
+      std::cerr << "ScrollView: invalid event from server, closing connection\n";
+      ScrollView::GetStream()->Shutdown();
+      return;
+    }
     char *p = (message + n);
 
     svmap_mu->lock();
