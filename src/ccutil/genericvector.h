@@ -654,21 +654,28 @@ bool GenericVector<T>::read(TFile *f, const std::function<bool(TFile *, T *)> &c
   if (f->FReadEndian(&reserved, sizeof(reserved), 1) != 1) {
     return false;
   }
-  reserve(reserved);
-  if (f->FReadEndian(&size_used_, sizeof(size_used_), 1) != 1) {
+  int32_t used;
+  if (f->FReadEndian(&used, sizeof(used), 1) != 1) {
     return false;
   }
+  // Both counts come from the file, so the element count must be validated
+  // before it is used to index the buffer.
+  if (reserved < 0 || used < 0 || used > reserved) {
+    return false;
+  }
+  reserve(used);
   if (cb != nullptr) {
-    for (int i = 0; i < size_used_; ++i) {
+    for (int i = 0; i < used; ++i) {
       if (!cb(f, data_ + i)) {
         return false;
       }
     }
   } else {
-    if (f->FReadEndian(data_, sizeof(T), size_used_) != static_cast<unsigned>(size_used_)) {
+    if (f->FReadEndian(data_, sizeof(T), used) != static_cast<unsigned>(used)) {
       return false;
     }
   }
+  size_used_ = used;
   return true;
 }
 
@@ -766,7 +773,7 @@ bool GenericVector<T>::SerializeClasses(FILE *fp) const {
 template <typename T>
 bool GenericVector<T>::DeSerializeClasses(TFile *fp) {
   int32_t reserved;
-  if (fp->FReadEndian(&reserved, sizeof(reserved), 1) != 1) {
+  if (fp->FReadEndian(&reserved, sizeof(reserved), 1) != 1 || reserved < 0) {
     return false;
   }
   T empty;
