@@ -127,6 +127,8 @@ public:
 private:
   // Computes t_increments_ from shape_.
   void ComputeTIncrements();
+  // Returns size divided by factor, keeping a non-empty size at least 1.
+  static int ScaleDim(int size, int factor);
 
   // The size of each non-depth dimension.
   int shape_[FD_DIMSIZE];

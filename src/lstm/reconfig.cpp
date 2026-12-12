@@ -18,7 +18,13 @@
 
 #include "reconfig.h"
 
+#include <cstdint>
+
 namespace tesseract {
+
+// Largest scale accepted from a model file. Real models use single digits, and
+// Forward visits every position of the x_scale_ by y_scale_ tile.
+const int kMaxReconfigScale = 1024;
 
 Reconfig::Reconfig(const std::string &name, int ni, int x_scale, int y_scale)
     : Network(NT_RECONFIG, name, ni, ni * x_scale * y_scale)
@@ -60,6 +66,16 @@ bool Reconfig::DeSerialize(TFile *fp) {
   if (!fp->DeSerialize(&y_scale_)) {
     return false;
   }
+  // Forward divides the image size by the scales and writes each input at an
+  // offset of up to (x_scale_ * y_scale_ - 1) * ni_, so the scales must be
+  // positive and the full product must fit in no_.
+  if (ni_ <= 0 || x_scale_ <= 0 || y_scale_ <= 0 || x_scale_ > kMaxReconfigScale ||
+      y_scale_ > kMaxReconfigScale) {
+    return false;
+  }
+  if (x_scale_ > INT32_MAX / y_scale_ || x_scale_ * y_scale_ > INT32_MAX / ni_) {
+    return false;
+  }
   no_ = ni_ * x_scale_ * y_scale_;
   return true;
 }
@@ -82,6 +98,8 @@ void Reconfig::Forward(bool debug, const NetworkIO &input, const TransposedArray
         StrideMap::Index src_xy(src_index);
         if (src_xy.AddOffset(x, FD_WIDTH) && src_xy.AddOffset(y, FD_HEIGHT)) {
           output->CopyTimeStepGeneral(out_t, (x * y_scale_ + y) * ni_, ni_, input, src_xy.t(), 0);
+        } else {
+          output->ZeroTimeStepGeneral(out_t, (x * y_scale_ + y) * ni_, ni_);
         }
       }
     }

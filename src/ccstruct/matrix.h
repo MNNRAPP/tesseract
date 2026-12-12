@@ -36,6 +36,7 @@
 #include <cstdint>   // for int32_t
 #include <cstdio>    // for FILE
 #include <cstring>   // for memcpy
+#include <new>       // for std::bad_alloc
 
 namespace tesseract {
 
@@ -61,7 +62,7 @@ public:
   // Original constructor for a full rectangular matrix DOES allocate memory
   // and initialize it to empty.
   GENERIC_2D_ARRAY(int dim1, int dim2, const T &empty) : empty_(empty), dim1_(dim1), dim2_(dim2) {
-    int new_size = dim1 * dim2;
+    int new_size = CheckedSize(dim1, dim2);
     array_ = new T[new_size];
     size_allocated_ = new_size;
     for (int i = 0; i < size_allocated_; ++i) {
@@ -92,7 +93,7 @@ public:
   // The allocated memory is expanded on the end by pad, allowing deliberate
   // access beyond the bounds of the array.
   void ResizeNoInit(int size1, int size2, int pad = 0) {
-    int new_size = size1 * size2 + pad;
+    int new_size = CheckedSize(size1, size2, pad);
     if (new_size > size_allocated_) {
       delete[] array_;
       array_ = new T[new_size];
@@ -116,7 +117,7 @@ public:
   // Reallocate the array to the given size, keeping old data.
   void ResizeWithCopy(int size1, int size2) {
     if (size1 != dim1_ || size2 != dim2_) {
-      int new_size = size1 * size2;
+      int new_size = CheckedSize(size1, size2);
       T *new_array = new T[new_size];
       for (int col = 0; col < size1; ++col) {
         for (int row = 0; row < size2; ++row) {
@@ -523,6 +524,17 @@ public:
   }
 
 protected:
+  // Returns size1 * size2 + pad. Elements are indexed with int, so a size that
+  // does not fit fails like any other allocation that cannot be satisfied.
+  static int CheckedSize(int size1, int size2, int pad = 0) {
+    const int64_t size = static_cast<int64_t>(size1) * size2 + pad;
+    if (size1 < 0 || size2 < 0 || pad < 0 || size > INT32_MAX) {
+      throw std::bad_alloc();
+    }
+    return static_cast<int>(size);
+  }
+
+
   // Factored helper to serialize the size.
   bool SerializeSize(FILE *fp) const {
     uint32_t size = dim1_;
