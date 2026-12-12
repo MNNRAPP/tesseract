@@ -29,6 +29,7 @@
 #include <cmath>
 #include <cstdio>
 #include <sstream> // for std::istringstream
+#include <string>
 
 namespace tesseract {
 
@@ -172,7 +173,7 @@ void Classify::FreeNormProtos() {
  * @return Character normalization protos.
  */
 NORM_PROTOS *Classify::ReadNormProtos(TFile *fp) {
-  char unichar[2 * UNICHAR_LEN + 1];
+  std::string unichar;
   UNICHAR_ID unichar_id;
   LIST Protos;
   int NumProtos;
@@ -194,15 +195,15 @@ NORM_PROTOS *Classify::ReadNormProtos(TFile *fp) {
     if (stream.fail()) {
       continue;
     }
-    if (unicharset.contains_unichar(unichar)) {
-      unichar_id = unicharset.unichar_to_id(unichar);
+    if (unicharset.contains_unichar(unichar.c_str())) {
+      unichar_id = unicharset.unichar_to_id(unichar.c_str());
       Protos = NormProtos->Protos[unichar_id];
       for (int i = 0; i < NumProtos; i++) {
         Protos = push_last(Protos, ReadPrototype(fp, NormProtos->NumParams));
       }
       NormProtos->Protos[unichar_id] = Protos;
     } else {
-      tprintf("Error: unichar %s in normproto file is not in unichar set.\n", unichar);
+      tprintf("Error: unichar %s in normproto file is not in unichar set.\n", unichar.c_str());
       for (int i = 0; i < NumProtos; i++) {
         FreePrototype(ReadPrototype(fp, NormProtos->NumParams));
       }

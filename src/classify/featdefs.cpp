@@ -19,7 +19,9 @@
 
 #include "picofeat.h" // for PicoFeatureLength
 #include "scanutils.h"
+#include "tprintf.h"
 
+#include <cctype>
 #include <cstdio>
 #include <cstring>
 
@@ -178,9 +180,22 @@ CHAR_DESC_STRUCT *ReadCharDescription(const FEATURE_DEFS_STRUCT &FeatureDefs, FI
   ASSERT_HOST(NumSetsToRead >= 0);
   ASSERT_HOST(NumSetsToRead <= FeatureDefs.NumFeatureTypes);
 
+  static_assert(FEAT_NAME_SIZE == 80, "Update the scan width below");
   auto CharDesc = new CHAR_DESC_STRUCT(FeatureDefs);
   for (; NumSetsToRead > 0; NumSetsToRead--) {
-    tfscanf(File, "%s", ShortName);
+    bool name_fits = tfscanf(File, "%79s", ShortName) == 1;
+    if (name_fits) {
+      int next = fgetc(File);
+      if (next != EOF) {
+        ungetc(next, File);
+        name_fits = isascii(next) && isspace(next);
+      }
+    }
+    if (!name_fits) {
+      tprintf("Error: missing or overlong feature name in character description\n");
+      delete CharDesc;
+      return nullptr;
+    }
     Type = ShortNameToFeatureType(FeatureDefs, ShortName);
     CharDesc->FeatureSets[Type] = ReadFeatureSet(File, FeatureDefs.FeatureDesc[Type]);
   }

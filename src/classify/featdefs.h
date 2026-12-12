@@ -49,6 +49,7 @@ struct CHAR_DESC_STRUCT {
   /// feature sets to be empty, and return it.
   CHAR_DESC_STRUCT(const FEATURE_DEFS_STRUCT &FeatureDefs) {
     NumFeatureSets = FeatureDefs.NumFeatureTypes;
+    FeatureSets.fill(nullptr);
   }
 
   /// Release the memory consumed by the specified character

@@ -22,6 +22,7 @@
 #endif
 
 #include <allheaders.h>
+#include <cctype>
 #include <cmath>
 #include <ctime>
 #include "boxread.h"
@@ -39,6 +40,22 @@
 #include "scanutils.h"
 
 namespace tesseract {
+
+// Reads one whitespace-delimited token of at most UNICHAR_LEN bytes into
+// token, which must hold UNICHAR_LEN + 1 bytes. Returns false if no token
+// was read or the token is longer than UNICHAR_LEN.
+static bool ReadUnicharToken(FILE *fp, char *token) {
+  static_assert(UNICHAR_LEN == 30, "Update the scan width below");
+  if (tfscanf(fp, "%30s", token) != 1) {
+    return false;
+  }
+  int next = fgetc(fp);
+  if (next == EOF) {
+    return true;
+  }
+  ungetc(next, fp);
+  return isascii(next) && isspace(next);
+}
 
 // Constants controlling clustering. With a low kMinClusteredShapes and a high
 // kMaxUnicharsPerCluster, then kFontMergeDistance is the only limiting factor.
@@ -175,6 +192,10 @@ void MasterTrainer::ReadTrainingSamples(const char *page_name,
       continue;
     }
     auto char_desc = ReadCharDescription(feature_defs, fp);
+    if (char_desc == nullptr) {
+      tprintf("Bad format in tr file, reading character description\n");
+      continue;
+    }
     auto *sample = new TrainingSample;
     sample->set_font_id(font_id);
     sample->set_page_num(page_number + page_images_.size());
@@ -389,7 +410,7 @@ bool MasterTrainer::LoadFontInfo(const char *filename) {
     fontinfo.name = font_name;
     fontinfo.properties = 0;
     fontinfo.universal_id = 0;
-    if (tfscanf(fp, "%1024s %i %i %i %i %i\n", font_name, &italic, &bold,
+    if (tfscanf(fp, "%1023s %i %i %i %i %i\n", font_name, &italic, &bold,
                 &fixed, &serif, &fraktur) != 6) {
       delete[] font_name;
       continue;
@@ -477,16 +498,17 @@ bool MasterTrainer::AddSpacingInfo(const char *filename) {
   // to duplicate current behavior.
   int scale = kBlnXHeight / xheights_[fontinfo_id];
   int num_unichars;
-  char uch[UNICHAR_LEN];
-  char kerned_uch[UNICHAR_LEN];
+  char uch[UNICHAR_LEN + 1];
+  char kerned_uch[UNICHAR_LEN + 1];
   int x_gap, x_gap_before, x_gap_after, num_kerned;
   ASSERT_HOST(tfscanf(fontinfo_file, "%d\n", &num_unichars) == 1);
   FontInfo *fi = &fontinfo_table_.at(fontinfo_id);
   fi->init_spacing(unicharset_.size());
   FontSpacingInfo *spacing = nullptr;
   for (int l = 0; l < num_unichars; ++l) {
-    if (tfscanf(fontinfo_file, "%s %d %d %d", uch, &x_gap_before, &x_gap_after,
-                &num_kerned) != 4) {
+    if (!ReadUnicharToken(fontinfo_file, uch) ||
+        tfscanf(fontinfo_file, "%d %d %d", &x_gap_before, &x_gap_after,
+                &num_kerned) != 3) {
       tprintf("Bad format of font spacing file %s\n", filename);
       fclose(fontinfo_file);
       return false;
@@ -498,7 +520,8 @@ bool MasterTrainer::AddSpacingInfo(const char *filename) {
       spacing->x_gap_after = static_cast<int16_t>(x_gap_after * scale);
     }
     for (int k = 0; k < num_kerned; ++k) {
-      if (tfscanf(fontinfo_file, "%s %d", kerned_uch, &x_gap) != 2) {
+      if (!ReadUnicharToken(fontinfo_file, kerned_uch) ||
+          tfscanf(fontinfo_file, "%d", &x_gap) != 1) {
         tprintf("Bad format of font spacing file %s\n", filename);
         fclose(fontinfo_file);
         delete spacing;
