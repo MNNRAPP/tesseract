@@ -641,7 +641,7 @@ bool TessPAGERenderer::AddImageHandler(TessBaseAPI *api) {
     if (std::regex_search(api->GetInputName(),
                           std::regex("^(https?|ftp|ssh):"))) {
       AppendString(" externalRef=\"");
-      AppendString(api->GetInputName());
+      AppendString(HOcrEscape(api->GetInputName()).c_str());
       AppendString("\" ");
     }
 
@@ -759,7 +759,7 @@ char *TessBaseAPI::GetPAGEText(ETEXT_DESC *monitor, int page_number) {
 
   // Use "C" locale (needed for int values larger than 999).
   page_str.imbue(std::locale::classic());
-  reading_order_str << "\t<Page " << "imageFilename=\"" << GetInputName();
+  reading_order_str << "\t<Page " << "imageFilename=\"" << HOcrEscape(GetInputName());
   // AppendString(api->GetInputName());
   reading_order_str << "\" " << "imageWidth=\"" << rect_width_ << "\" "
                     << "imageHeight=\"" << rect_height_ << "\">\n";
