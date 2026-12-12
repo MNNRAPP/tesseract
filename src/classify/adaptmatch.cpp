@@ -538,6 +538,7 @@ void Classify::InitAdaptiveClassifier(TessdataManager *mgr) {
     TFile fp;
     ASSERT_HOST(mgr->GetComponent(TESSDATA_INTTEMP, &fp));
     PreTrainedTemplates = ReadIntTemplates(&fp);
+    ASSERT_HOST(PreTrainedTemplates != nullptr);
 
     if (mgr->GetComponent(TESSDATA_SHAPE_TABLE, &fp)) {
       shape_table_ = new ShapeTable(unicharset);
@@ -580,6 +581,7 @@ void Classify::InitAdaptiveClassifier(TessdataManager *mgr) {
       tprintf("\nReading pre-adapted templates from %s ...\n", Filename.c_str());
       fflush(stdout);
       AdaptedTemplates = ReadAdaptedTemplates(&fp);
+      ASSERT_HOST(AdaptedTemplates != nullptr);
       tprintf("\n");
       PrintAdaptedTemplates(stdout, AdaptedTemplates);
 
