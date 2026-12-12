@@ -879,28 +879,48 @@ bool UNICHARSET::load_via_fgets(
       }
     }
     // Insert unichar into unicharset and set its properties.
+    const size_t old_size = unichars.size();
     if (strcmp(unichar, "NULL") == 0) {
       this->unichar_insert(" ");
     } else {
       this->unichar_insert_backwards_compatible(unichar);
     }
+    // A line that adds no entry (e.g. a repeated unichar) has no slot of its
+    // own, so the file line number must not be used as an index.
+    if (unichars.size() != old_size + 1) {
+      continue;
+    }
+    const UNICHAR_ID new_id = static_cast<UNICHAR_ID>(old_size);
 
-    this->set_isalpha(id, properties & ISALPHA_MASK);
-    this->set_islower(id, properties & ISLOWER_MASK);
-    this->set_isupper(id, properties & ISUPPER_MASK);
-    this->set_isdigit(id, properties & ISDIGIT_MASK);
-    this->set_ispunctuation(id, properties & ISPUNCTUATION_MASK);
-    this->set_isngram(id, false);
-    this->set_script(id, script);
-    this->unichars[id].properties.enabled = true;
-    this->set_top_bottom(id, min_bottom, max_bottom, min_top, max_top);
-    this->set_width_stats(id, width, width_sd);
-    this->set_bearing_stats(id, bearing, bearing_sd);
-    this->set_advance_stats(id, advance, advance_sd);
-    this->set_direction(id, static_cast<UNICHARSET::Direction>(direction));
-    this->set_other_case(id, (other_case < unicharset_size) ? other_case : id);
-    this->set_mirror(id, (mirror < unicharset_size) ? mirror : id);
-    this->set_normed(id, normed[0] != '\0' ? normed : unichar);
+    this->set_isalpha(new_id, properties & ISALPHA_MASK);
+    this->set_islower(new_id, properties & ISLOWER_MASK);
+    this->set_isupper(new_id, properties & ISUPPER_MASK);
+    this->set_isdigit(new_id, properties & ISDIGIT_MASK);
+    this->set_ispunctuation(new_id, properties & ISPUNCTUATION_MASK);
+    this->set_isngram(new_id, false);
+    this->set_script(new_id, script);
+    this->unichars[new_id].properties.enabled = true;
+    this->set_top_bottom(new_id, min_bottom, max_bottom, min_top, max_top);
+    this->set_width_stats(new_id, width, width_sd);
+    this->set_bearing_stats(new_id, bearing, bearing_sd);
+    this->set_advance_stats(new_id, advance, advance_sd);
+    this->set_direction(new_id, static_cast<UNICHARSET::Direction>(direction));
+    this->set_other_case(new_id, other_case);
+    this->set_mirror(new_id, mirror);
+    this->set_normed(new_id, normed[0] != '\0' ? normed : unichar);
+  }
+  // Skipped lines leave fewer entries than the header count, so other_case
+  // and mirror can only be validated once the final size is known.
+  for (size_t id = 0; id < unichars.size(); ++id) {
+    auto &props = unichars[id].properties;
+    if (props.other_case < 0 ||
+        static_cast<size_t>(props.other_case) >= unichars.size()) {
+      props.other_case = static_cast<UNICHAR_ID>(id);
+    }
+    if (props.mirror < 0 ||
+        static_cast<size_t>(props.mirror) >= unichars.size()) {
+      props.mirror = static_cast<UNICHAR_ID>(id);
+    }
   }
   post_load_setup();
   return true;
