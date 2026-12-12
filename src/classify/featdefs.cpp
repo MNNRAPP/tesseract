@@ -180,7 +180,8 @@ CHAR_DESC_STRUCT *ReadCharDescription(const FEATURE_DEFS_STRUCT &FeatureDefs, FI
 
   auto CharDesc = new CHAR_DESC_STRUCT(FeatureDefs);
   for (; NumSetsToRead > 0; NumSetsToRead--) {
-    tfscanf(File, "%s", ShortName);
+    static_assert(FEAT_NAME_SIZE == 80, "The field width below must be FEAT_NAME_SIZE - 1");
+    ASSERT_HOST(tfscanf(File, "%79s", ShortName) == 1);
     Type = ShortNameToFeatureType(FeatureDefs, ShortName);
     CharDesc->FeatureSets[Type] = ReadFeatureSet(File, FeatureDefs.FeatureDesc[Type]);
   }
