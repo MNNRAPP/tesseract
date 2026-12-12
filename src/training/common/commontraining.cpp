@@ -64,6 +64,7 @@ void ParseArguments(int *argc, char ***argv) {
 #else
 
 #  include <allheaders.h>
+#  include <cctype>
 #  include "ccutil.h"
 #  include "classify.h"
 #  include "cluster.h"
@@ -348,7 +349,20 @@ void ReadTrainingSamples(const FEATURE_DEFS_STRUCT &feature_definitions, const c
       continue;
     }
 
-    sscanf(buffer, "%*s %s", unichar);
+    static_assert(UNICHAR_LEN == 30, "Update the scan width below");
+    int unichar_end = 0;
+    const bool unichar_fits =
+        sscanf(buffer, "%*s %30s%n", unichar, &unichar_end) == 1 &&
+        (buffer[unichar_end] == '\0' || isspace(static_cast<unsigned char>(buffer[unichar_end])));
+    auto char_desc = ReadCharDescription(feature_definitions, file);
+    if (char_desc == nullptr) {
+      continue;
+    }
+    if (!unichar_fits) {
+      tprintf("Error: skipping training sample with missing or overlong unichar\n");
+      delete char_desc;
+      continue;
+    }
     if (unicharset != nullptr && !unicharset->contains_unichar(unichar)) {
       unicharset->unichar_insert(unichar);
       if (unicharset->size() > MAX_NUM_CLASSES) {
@@ -363,7 +377,6 @@ void ReadTrainingSamples(const FEATURE_DEFS_STRUCT &feature_definitions, const c
       char_sample = new LABELEDLISTNODE(unichar);
       *training_samples = push(*training_samples, char_sample);
     }
-    auto char_desc = ReadCharDescription(feature_definitions, file);
     feature_samples = char_desc->FeatureSets[feature_type];
     if (char_sample->font_sample_count < max_samples || max_samples <= 0) {
       char_sample->List = push(char_sample->List, feature_samples);
